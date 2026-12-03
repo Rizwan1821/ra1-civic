@@ -19,6 +19,8 @@ let language = localStorage.getItem("civic-language") || "en",
   station = "",
   items = [],
   focused = 0;
+let detailRequest = 0;
+let categoryFilter = "";
 const t = (en, te) => (language === "te" ? te : en);
 const categories = {
   Road: "రోడ్డు",
@@ -50,47 +52,36 @@ async function sync() {
   notify(t("Outbox sent.", "నివేదికలు పంపబడ్డాయి."));
 }
 function mapBlock(rows) {
-  const map = el("div", { class: "map" });
-  const ns = "http://www.w3.org/2000/svg",
-    svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 520 240");
-  svg.setAttribute("role", "img");
-  svg.setAttribute(
-    "aria-label",
-    t("Relative locations of visible reports", "నివేదికల సాపేక్ష స్థానాలు"),
-  );
-  const lats = rows.map((r) => r.lat),
-    lons = rows.map((r) => r.lon);
-  const south = Math.min(...lats),
-    north = Math.max(...lats),
-    west = Math.min(...lons),
-    east = Math.max(...lons);
-  for (const r of rows) {
-    const x = 35 + (east === west ? 0.5 : (r.lon - west) / (east - west)) * 450,
-      y =
-        25 + (north === south ? 0.5 : (north - r.lat) / (north - south)) * 185;
-    const dot = document.createElementNS(ns, "circle");
-    dot.setAttribute("cx", x);
-    dot.setAttribute("cy", y);
-    dot.setAttribute("r", 13);
-    dot.setAttribute("fill", r.id === focused ? "#a05d35" : "#475331");
-    svg.append(dot);
-    const label = document.createElementNS(ns, "text");
-    label.setAttribute("x", x);
-    label.setAttribute("y", y + 5);
-    label.setAttribute("text-anchor", "middle");
-    label.setAttribute("fill", "white");
-    label.textContent = r.id;
-    svg.append(label);
-    for (const part of [dot, label])
-      part.addEventListener("click", () => attempt(() => detail(r)));
+  const map = el("div", { class: "map", role: "group",
+    "aria-label": t("Relative locations of visible reports", "నివేదికల సాపేక్ష స్థానాలు") });
+  if (!rows.length) {
+    map.append(empty(t("No matching reports.", "సరిపోలే నివేదికలు లేవు.")));
+    return map;
   }
-  map.append(svg);
+  const lats = rows.map((r) => r.lat);
+  const lons = rows.map((r) => r.lon);
+  const south = Math.min(...lats), north = Math.max(...lats);
+  const west = Math.min(...lons), east = Math.max(...lons);
+  for (const r of rows) {
+    const x = 9 + (east === west ? 0.5 : (r.lon - west) / (east - west)) * 82;
+    const y = 11 + (north === south ? 0.5 : (north - r.lat) / (north - south)) * 78;
+    const pin = button(String(r.id), () => detail(r), "map-pin");
+    pin.setAttribute("aria-label", "#" + r.id + " " + r.title);
+    pin.dataset.report = r.id;
+    pin.style.left = x + "%";
+    pin.style.top = y + "%";
+    map.append(pin);
+  }
   return map;
 }
 async function detail(r) {
-  focused = r.id;
+  const request = ++detailRequest;
+  const record = $("record");
   const d = await api("detail", { id: r.id });
+  if (request !== detailRequest || !record?.isConnected) return;
+  focused = r.id;
+  document.querySelectorAll("[data-report]").forEach((control) =>
+    control.setAttribute("aria-pressed", String(control.dataset.report === String(r.id))));
   const editor =
     role === "moderator" && d.next.length
       ? form(
@@ -111,7 +102,7 @@ async function detail(r) {
           },
         )
       : null;
-  $("record").replaceChildren(
+  record.replaceChildren(
     section(
       "#" + r.id + " · " + r.title,
       el("span", { class: "tag" }, show(r.status)),
@@ -213,53 +204,45 @@ async function load() {
       );
     },
   );
-  const counts = {};
-  for (const i of items) counts[i.locality] = (counts[i.locality] || 0) + 1;
+  const visible = items.filter((issue) => !categoryFilter || issue.category === categoryFilter);
+  const counts = new Map();
+  for (const issue of visible) counts.set(issue.locality, (counts.get(issue.locality) || 0) + 1);
+  const filter = select("map-category", [["", t("All categories", "అన్ని వర్గాలు")],
+    ...Object.keys(categories).map((key) => [key, show(key)])]);
+  filter.value = categoryFilter;
+  filter.addEventListener("change", () => {
+    categoryFilter = filter.value;
+    attempt(async () => {
+      await load();
+      document.querySelector('[name="map-category"]').focus();
+    });
+  });
   $("app").replaceChildren(
-    el(
-      "nav",
-      {},
+    el("nav", { "aria-label": t("Report tools", "నివేదిక సాధనాలు") },
       button(t("తెలుగు", "English"), async () => {
         language = language === "en" ? "te" : "en";
         localStorage.setItem("civic-language", language);
         await load();
       }),
       button(t("Export reports", "నివేదికలను ఎగుమతి చేయండి"), () =>
-        download("civic-reports.json", JSON.stringify(items, null, 2)),
-      ),
-    ),
-    el(
-      "div",
-      { class: "grid" },
-      el(
-        "div",
-        {},
-        section(
-          t("Area map", "ప్రాంత పటం"),
-          mapBlock(items),
-          empty(
-            t(
-              "North is up. Points show rounded coordinates; select a report below.",
-              "ఉత్తరం పైవైపు. క్రింది నివేదికను ఎంచుకోండి.",
-            ),
-          ),
-          items.map((i) =>
-            el(
-              "div",
-              { class: "row" },
-              button("#" + i.id + " " + i.title, () => detail(i)),
-              el("small", {}, " " + show(i.category) + " · " + show(i.status)),
-            ),
-          ),
-        ),
-        section(
-          t("Reports by locality", "ప్రాంతాల వారీగా నివేదికలు"),
-          Object.entries(counts).map(([k, n]) => el("p", {}, k + " · " + n)),
-        ),
-      ),
-      el(
-        "div",
-        {},
+        download("civic-reports.json", JSON.stringify(items, null, 2)))),
+    el("div", { class: "field-map" },
+      el("div", { class: "map-stage" },
+        el("div", { class: "map-controls" },
+          field(t("Map category", "పటం వర్గం"), filter),
+          el("span", { role: "status" }, String(visible.length) + " " + t("shown", "కనిపిస్తున్నాయి"))),
+        mapBlock(visible),
+        empty(t("North is up. Coordinates are rounded. Use a pin or the list to open a report.",
+          "ఉత్తరం పైన ఉంది. సమస్యను తెరవడానికి పటంలో లేదా జాబితాలో ఎంచుకోండి.")),
+        el("ul", { class: "map-list" }, visible.map((issue) => {
+          const control = button("#" + issue.id + " " + issue.title, () => detail(issue));
+          control.dataset.report = issue.id;
+          return el("li", {}, control,
+            el("small", {}, show(issue.category) + " · " + show(issue.status)));
+        })),
+        el("details", {}, el("summary", {}, t("Reports by locality", "ప్రాంతాల వారీగా నివేదికలు")),
+          [...counts].map(([locality, count]) => el("p", {}, locality + " · " + count)))),
+      el("aside", { class: "field-notes" },
         el("div", { id: "record" }),
         role !== "moderator"
           ? el(
@@ -294,8 +277,11 @@ async function load() {
       ),
     ),
   );
-  if (items.length)
-    await detail(items.find((i) => i.id === focused) || items[0]);
+  if (visible.length) {
+    await detail(visible.find((i) => i.id === focused) || visible[0]);
+  } else {
+    $("record").append(empty(t("Select a category with reports.", "నివేదికలు ఉన్న వర్గాన్ని ఎంచుకోండి.")));
+  }
 }
 window.addEventListener("online", () => {
   if (role && role !== "moderator" && queued().length) attempt(sync);

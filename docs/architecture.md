@@ -9,3 +9,7 @@ The browser sends JSON to the loopback server. The server checks the session and
 ## Engineering trade-off
 
 The area map plots report positions without a street basemap. Offline capture requires the page to be open before connectivity is lost. Refreshing a disconnected browser cannot load the application. Persistent drafts on shared computers need a dedicated browser profile. Locality analytics count reports visible to the current role. Government routing, identity onboarding and independent Telugu usability testing are outside this release.
+
+## Operator interaction
+
+The map filters the pins, equivalent keyboard-accessible report list and locality counts using the same visible records. Selection updates the pinned report and its history. The snapshot still uses rounded coordinates.

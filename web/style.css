@@ -304,3 +304,18 @@ details form {
 html[lang="te"] #role[data-mode="demo"]::before {
   content: "నమూనా · ";
 }
+
+.field-map { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: 1.5rem; }
+.map-controls { display: flex; align-items: end; gap: 1rem; margin-bottom: .65rem; }
+.map-stage .map { position: relative; min-height: clamp(16rem, 44vh, 30rem); border: 1px solid #6c755b;
+  background-color: #e9ead9; background-image: linear-gradient(#a8ac954d 1px, transparent 1px),
+  linear-gradient(90deg, #a8ac954d 1px, transparent 1px); background-size: 32px 32px; }
+.map-pin { position: absolute; transform: translate(-50%, -50%); background: #36452b; color: #fff;
+  min-width: 2rem; min-height: 2rem; padding: .3rem; border-radius: 50%; }
+.map-pin[aria-pressed="true"], .map-pin:focus-visible { z-index: 1; outline: 3px solid #924628; outline-offset: 2px; }
+.map-list { padding: 0; list-style: none; margin: 0; }
+.map-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; border-top: 1px solid #6c755b; padding-block: .35rem; }
+.map-list [aria-pressed="true"] { font-weight: bold; text-decoration: underline; }
+.field-notes { border-top: 4px solid #6c755b; }
+.field-notes .panel { box-shadow: none; border: 0; }
+@media (max-width: 740px) { .field-map { display: block; } }
